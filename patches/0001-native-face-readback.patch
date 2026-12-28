@@ -1,0 +1,113 @@
+diff --git a/src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp b/src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp
+--- a/src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp
++++ b/src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp
+@@ -31,6 +31,8 @@
+ 	IDirect3DSurface9     *ms_primaryDepthStencilSurface;
+ 
+-	IDirect3DTexture9     *ms_systemMemoryTexture;
+-	IDirect3DSurface9     *ms_systemMemorySurface;
++	// One plain readback surface per selected render mip. Released on device loss.
++	int const              cms_readbackLevels = 4;
++	IDirect3DSurface9     *ms_readbackSurfaces[cms_readbackLevels] = {};
++	int                    ms_readbackMip;
+ 
+ 	IDirect3DTexture9     *ms_renderTargetTexture;
+@@ -92,11 +94,4 @@
+ 		FATAL_DX_HR("CreateTexture failed for render target texture %s", hresult);
+ 		FATAL(ms_renderTargetTexture == NULL, ("RenderTarget renderTargetTexture is null"));
+-	}
+-
+-	if (!ms_systemMemoryTexture) 
+-	{
+-		hresult = device->CreateTexture(cms_bakedTextureMaxDimension, cms_bakedTextureMaxDimension, 0, 0, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &ms_systemMemoryTexture, NULL);
+-		FATAL_DX_HR("CreateTexture failed for system memory texture %s", hresult);
+-		FATAL(ms_systemMemoryTexture == NULL, ("RenderTarget systemMemoryTexture is null"));
+ 	}
+ }
+@@ -138,9 +133,11 @@
+ 	}
+ 
+-	// release the system memory surface
+-	if (ms_systemMemorySurface)
+-	{
+-		ms_systemMemorySurface->Release();
+-		ms_systemMemorySurface = NULL;
++	for (int i = 0; i < cms_readbackLevels; ++i)
++	{
++		if (ms_readbackSurfaces[i])
++		{
++			IGNORE_RETURN(ms_readbackSurfaces[i]->Release());
++			ms_readbackSurfaces[i] = NULL;
++		}
+ 	}
+ 
+@@ -150,11 +147,4 @@
+ 		ms_renderTargetTexture->Release();
+ 		ms_renderTargetTexture = NULL;
+-	}
+-
+-	// release the system memory texture
+-	if (ms_systemMemoryTexture)
+-	{
+-		ms_systemMemoryTexture->Release();
+-		ms_systemMemoryTexture = NULL;
+ 	}
+ }
+@@ -188,5 +178,4 @@
+ {
+ 	NOT_NULL(ms_renderTargetTexture);
+-	NOT_NULL(ms_systemMemoryTexture);
+ 	NOT_NULL(texture);
+ 
+@@ -241,9 +230,4 @@
+ 		}
+ 
+-		// get the temporary system memory surface that will be used later in the call to GetRenderTargetData().
+-		//		this surface matches the dimensions and format of the render target surface
+-		hresult = ms_systemMemoryTexture->GetSurfaceLevel(mip, &ms_systemMemorySurface);
+-		FATAL_DX_HR("GetSurfaceLevel() failed for system memory surface %s", hresult);
+-
+ 		// get the render target surface
+ 		hresult = ms_renderTargetTexture->GetSurfaceLevel(mip, &ms_renderSurface);
+@@ -251,4 +235,18 @@
+ 		NOT_NULL(ms_renderSurface);
+ 
++		// A system texture's lower mips can read back black even on S_OK.
++		// Match the full render surface here. The copy rect can be smaller.
++		FATAL(mip < 0 || mip >= cms_readbackLevels, ("Invalid readback mip %d", mip));
++		ms_readbackMip = mip;
++		if (!ms_readbackSurfaces[mip])
++		{
++			D3DSURFACE_DESC desc = {};
++			hresult = ms_renderSurface->GetDesc(&desc);
++			FATAL_DX_HR("GetDesc failed for bake render surface %s", hresult);
++			hresult = device->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format,
++				D3DPOOL_SYSTEMMEM, &ms_readbackSurfaces[mip], NULL);
++			FATAL_DX_HR("CreateOffscreenPlainSurface failed for bake readback %s", hresult);
++		}
++
+ 		// set depth stencil surface to null
+ 		hresult = device->SetDepthStencilSurface(NULL);
+@@ -300,5 +298,6 @@
+ 
+ 		// copy the render target data to the system memory surface
+-		HRESULT hresult = device->GetRenderTargetData(ms_renderSurface, ms_systemMemorySurface);
++		IDirect3DSurface9 * const readback = NON_NULL(ms_readbackSurfaces[ms_readbackMip]);
++		HRESULT hresult = device->GetRenderTargetData(ms_renderSurface, readback);
+ 		if (hresult == D3DERR_DEVICELOST)
+ 			result = false;
+@@ -315,5 +314,5 @@
+ 
+ 			// copy the system memory surface to the user surface
+-			hresult = SurfaceCopy::copy(ms_userSurface, &rMoveRect, ms_systemMemorySurface, &rMoveRect);
++			hresult = SurfaceCopy::copy(ms_userSurface, &rMoveRect, readback, &rMoveRect);
+ 			FATAL_DX_HR("Surface copy failed %s", hresult);
+ 		}
+@@ -323,7 +322,4 @@
+ 	IGNORE_RETURN(ms_userSurface->Release());
+ 	ms_userSurface = 0;
+-
+-	IGNORE_RETURN(ms_systemMemorySurface->Release());
+-	ms_systemMemorySurface = 0;
+ 
+ 	IGNORE_RETURN(ms_renderSurface->Release());
