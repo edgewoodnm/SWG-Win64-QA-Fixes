@@ -1,0 +1,206 @@
+{
+  "src/build/win32/swg_x64.proj": [
+    "0f086976f6b3e4a1e395ec3a2c31f06cb068a81bfccfa471693bd42cf7c3cf28",
+    "3b17089b663c1d8601643bbcb24115858cd1426bc3d5f7618bba92d875947005"
+  ],
+  "src/engine/client/application/Direct3d12/src/win32/D3d9EmuDevice.cpp": [
+    "b1c1bada93cb03d065ba32813372d2b1650e53add52d05119782b88e5c27c4b1",
+    "96dfd423f4a1cb432bb0daac7578fb5de2c619e87eaeb554e829a2ac85721eb2"
+  ],
+  "src/engine/client/application/Direct3d12/src/win32/D3d9EmuResources.cpp": [
+    "3f06e703c124f93f1971b5e75de65f175153ed4712455c3b2216685426368a00",
+    "f6ea1c762ff942193572e520860cf72e9f312337cfa171493036fc25b9b4d47f"
+  ],
+  "src/engine/client/application/Direct3d9/src/win32/Direct3d9.cpp": [
+    "c9eb0a4aa5ab42c40a25c6d5e188d7bde9eaa863da0016492f1368790c1e99b6",
+    "673f8b753b4088fde30f751311a89f9d3baa708ff824efd1d51ad9c2e12a36e0"
+  ],
+  "src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp": [
+    "2ac40707c10a9eb8d586b98366b40547841c0f1c2308b110b252286e98e41a56",
+    "fed945908b1d2d3891eba75cef18aa71bb5e00386ba783c39090a713d0014f11"
+  ],
+  "src/engine/client/library/clientDirectInput/src/win32/DirectInput.cpp": [
+    "f4118fc7d6e9e4a4ffea702bf334ab9690bad521a0ad1be5ad86d1f5b0a5cf5c",
+    "5a8e2e79b77078611c69b58f2a22927621c827eb326c11930ddc4e7797a09aa0"
+  ],
+  "src/engine/client/library/clientGame/src/shared/collision/CollisionCallbacks.cpp": [
+    "783984c6996e4acf4c8668b038c03c5aff8bfdfba9989c728b4741a29280f3d0",
+    "f58490ce55f01caa5a1c525094c62fb26b36838ca2d5a826fa760d78bd718073"
+  ],
+  "src/engine/client/library/clientGame/src/shared/combat/GroundCombatActionManager.cpp": [
+    "658269b27d79aa5ac1277630fcb091b8dd015f8eb8a4c1f7fa2b014a2eecf4c3",
+    "a82146f9cc67893c92bbeccd5ea6ce8f6f7653ebd8797e03fb9d29da3a3a61c7"
+  ],
+  "src/engine/client/library/clientGame/src/shared/command/ClientCommandTable.cpp": [
+    "4e188c46c63946397f31e78701e955a9bb4df4f61fad652c2b6f3ad8f1b117f4",
+    "34d0a2e2737d2f0268f94c78149ed8d4b9b20ab474ef2f218460300f8ce7a361"
+  ],
+  "src/engine/client/library/clientGame/src/shared/controller/PlayerCreatureController.cpp": [
+    "795d5f051c71d22621daac6ee85a90c20565149ef7bdb0665490ea031799720d",
+    "b8c153ab24bed9e04e660719ee80aa545d6fdde98304648e47f9f99affb4a1ee"
+  ],
+  "src/engine/client/library/clientGame/src/shared/controller/PlayerShipController.cpp": [
+    "873fbb1c92340e40270f6d049178838ff459b163745e0b6eaa62849de7bd52d0",
+    "5b43a2551f7d33ac04a1c503777c388e46d668f53929bb6d1bef53a72d5c19ae"
+  ],
+  "src/engine/client/library/clientGame/src/shared/controller/RemoteShipController.cpp": [
+    "c34164280a416ca5e3c3fd94950a4224e95841fb70fbbdd12fc3ff484203cd7c",
+    "0af9638959d012bee9b117045b23253a1ae0308f96a7bb7b6bda96a47e5b5f57"
+  ],
+  "src/engine/client/library/clientGame/src/shared/controller/RemoteShipController.h": [
+    "efd6d9bbfe8f2301180ded4f4e1796724486c1df21f2cb4ede79e81f46859d97",
+    "1e639626de9d0eeb209df6275d6edef28b3ec23fce9f778786c0a3ee8bebf653"
+  ],
+  "src/engine/client/library/clientGame/src/shared/core/ConfigClientGame.cpp": [
+    "21ee082af8c09935aa1ed51519faecdfd810919aaa51af0be3837212dfe654a4",
+    "3c7a6b1144c442aa75a5f76740be3ff66f78e7829762a95636bdeb3ef9dec40b"
+  ],
+  "src/engine/client/library/clientGame/src/shared/core/HyperspaceIoWin.cpp": [
+    "e49cfc27411adfa8800e0905517d4b434e72d63c13253e612bf881ad593f132e",
+    "9feeb1b1903916688849585f8f15fe6aee3fe9bf8705c73459ae1dc1b074d22e"
+  ],
+  "src/engine/client/library/clientGame/src/shared/core/HyperspaceIoWin.h": [
+    "c71addded5942071cb9b902c4ce668802b17ff6fb908cd9cee6b78adf7908399",
+    "04f5abbb0b9705aede40eb0008f7c059abb0e0cca150202c1a46f7635299c5ec"
+  ],
+  "src/engine/client/library/clientGame/src/shared/network/GameNetwork.cpp": [
+    "a0bbc27d938a723617a26235b7b10421ab0778b857e62b04e6d6214c77721a69",
+    "fdaef0ccd1cc429b0d564752beddb7a01ee6a08b1b87d640aa62e7a69966255b"
+  ],
+  "src/engine/client/library/clientGame/src/shared/network/GameNetwork.h": [
+    "861fc3e1db2307f9574308ac46c5c1a846165b50dc5baa97d41da1137db2367a",
+    "717208c513bb29fb59d7740858306123ad65285a8a7a588cc4874db7b1dc77f0"
+  ],
+  "src/engine/client/library/clientGame/src/shared/object/ShipObject.cpp": [
+    "42c046c7249fec0adea109d0b0ceb94c884905f10c78b331010850bb310bd9c7",
+    "c847e3614bf615391332716d8fb360ab8e59a64d7336d2ba344de12232ee235f"
+  ],
+  "src/engine/client/library/clientGame/src/shared/object/ShipObject.h": [
+    "40133fecbf663c2148ca43f82b1c6fc3b5a7a19d2f36d73d5a146111bd4dca10",
+    "f848995104c2f9d0f9cb577d6357bb3e4dea2a9baa5b212ac435c5c5d9b1c9b3"
+  ],
+  "src/engine/client/library/clientGame/src/shared/scene/GroundScene.cpp": [
+    "ab1d67eb3d6cd91caeae9f955b9a9fcacaf1ba9c2d0375129ec0101f1b4de93d",
+    "30974e215d2f3b50cecca8f8f52c7c02fa4e353e53f03aba6179fb77cb28a150"
+  ],
+  "src/engine/client/library/clientGraphics/src/shared/RenderWorld.cpp": [
+    "f64f7ae2e6abe7df2af5bb57b5bc1d9bda76f32b81b718a8a5adb68970967c02",
+    "1d07eef2e3c07c3949ee37d848fbb43d288baa8c85a6c3e360088f8fdec85ed7"
+  ],
+  "src/engine/client/library/clientGraphics/src/shared/RenderWorld.h": [
+    "eb9bbd0e7675a0cbd34241bbd724dd43bc3a2ddfb46255f65c820102e285cf0a",
+    "405be7c49a79e073576a0089e49ef067fbd6f3e6b3d58c6a392ca5d194e0710a"
+  ],
+  "src/engine/client/library/clientGraphics/src/win32/Graphics.cpp": [
+    "e7830ac9b5c3f6703b34031db093092d54a5e0b97eefa7242c3e17a852043f66",
+    "5f711336c2cdab6b707e28b71f3e9a725a30acc150a2512d32844f20d3c1758e"
+  ],
+  "src/engine/client/library/clientSkeletalAnimation/src/shared/controller/TrackAnimationController_Track.cpp": [
+    "da90797575f4630a44538da238d2ed0680c4cbf917e1132071bdb0817309a3c2",
+    "cd3d01b28cdaf3123123e8069e6b96eb39e78f8ad11a3c0d67d6ebf4ad0620bb"
+  ],
+  "src/engine/client/library/clientTerrain/src/shared/appearance/ClientProceduralTerrainAppearance.cpp": [
+    "17b5184e0c5dd438693cd88dc28ec6d585051fa0b758d0a131388c2d84c9f9ed",
+    "c6e8dbcb9858c21f53f2f91a7718d2092088631cec5728aa0da21139b8ad5bdb"
+  ],
+  "src/engine/client/library/clientTerrain/src/shared/appearance/SpaceEnvironment.cpp": [
+    "64d07772c9186370bee185439f70fadb6bd6bf530d593321dda083fd74abd12a",
+    "52a9c618a215c567914959b39bdacc52e0b28359c96c8867c9e3cd648370011c"
+  ],
+  "src/engine/client/library/clientTerrain/src/shared/appearance/SpaceEnvironment.h": [
+    "c9dd2d59de1cdfcb8ea0986c7fbad9dd3f28026540a2643c9bb735a5cb3b4dd6",
+    "dd844458d85cef7ad4354197d61cdc5ba81986362ec40b9705f7da30b7349105"
+  ],
+  "src/engine/client/library/clientUserInterface/src/shared/core/CuiLoadingManager.cpp": [
+    "20aa7508dadbfdff93a303df6f5b8a473677afab950f4217c3c19109fc8afe3a",
+    "c56d20b8f71fb9ec4348ac6623e698b5a08176865658097be6cc296574004f41"
+  ],
+  "src/engine/client/library/clientUserInterface/src/shared/core/CuiPreferences.cpp": [
+    "7c7bae8fe662ed922d713d6d2facff162134cdf03dda4d5891874d15c6be6493",
+    "f2f5d3eced0ae507a4df7659965ef0592d127248928e3e6c946ae4fd01b5bd27"
+  ],
+  "src/engine/shared/library/sharedFoundation/src/win32/SetupSharedFoundation.cpp": [
+    "a7ff15839cce32ffff556c7e39527b9fcbf2f6cb21d95ae064d17f10ab953a61",
+    "2cf025ce9363a0be388520871cb7170f7ed77cbaaa3db49cf07a616df4355126"
+  ],
+  "src/engine/shared/library/sharedObject/src/shared/object/NetworkIdManager.cpp": [
+    "3a4f2991acbf1aae9706380db293416b4443a0e6bec4af7c4c5d2c1437c7d9c0",
+    "d28c833a387f40923bc18bfcdd28d860e92ade8ef152814e7c04b16e9a5de141"
+  ],
+  "src/engine/shared/library/sharedUtility/src/shared/OptionManager.cpp": [
+    "2d668edf0386582bbdd03f73cf35e7fc2a42aec76f83d147b8d81c517cbfd6c6",
+    "d82e882f11654116a87d2166fb970c94ff2fc5ef2080a38103b2a7edb2cfa5fa"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp": [
+    "eca3c9927cc9012abfdaa971e0ca784cf6c3067f5683e855980d5082d80a4357",
+    "8180e313aed4b806e3078e4bd1cc2b3985c6b66167d0debdc1cded3ee141ffd3"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiAllTargetsSpace.cpp": [
+    "20aeafba172726e505e3242f0bb5a33a982ee398c3b8e7b3daddcfd355b2c5e2",
+    "01f045022cbe2f8341cd476cbbd2bcd3f91e2498422a166210b03a30a6f7e252"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiGalacticCivilWar.cpp": [
+    "73a119f30fc8f8542cf990caee4b4e293a0e9d4f8c1bda8ca407dfd9fc5f28c5",
+    "884e31ed9c53162bfff868baea3c139ec7bbab52489ba91ed1e820de4ee74793"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiLoadingGround.cpp": [
+    "17f3ad444a56d75465585a0803daac6c726178d7e14cdbbb3bea37f62a8fa04f",
+    "6c2f87bffa4777b83195f0b4afe5bef58a3e50cd108bea441e5876fc991a25b8"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiLoadingSpace.cpp": [
+    "776263d6319e4e04a699c21ec3b4e5d2f03ad85765c5cc58e75114b8c49d6653",
+    "28ec1ca52e6f84a78e7b521fb7d1efe93b010a837770da9405b27f55754e7f9a"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiLoadingSpace.h": [
+    "2aeba8f858c6286031473f5719ed5accc12fea081234cce69ffff0461f67523a",
+    "aa63ad9074e6609751b45c757254fcb49a9fda0c2edbb74478103bf309d9b37c"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiNetStatus.cpp": [
+    "6d1ff1eb5521035bb163d3bd412e3eac1da1b4ae5fb922976b42ea404cdc9bf2",
+    "2c1e595a68bbf01332d59f40c4b33ead9ee44d38155004303ed3fe3bdf7aafee"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOpt.cpp": [
+    "81322c30c1b44490d6e9963979f16a3ecc19cf69fb3fad1673c05dfad6a4adb2",
+    "068d32d35102079990136464d3e81708aca9a081508f2158328aeeba7682dfc4"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptAfk.cpp": [
+    "774ea8becee3a9559a0f5597ba1641207057cfc00ef14b228402426e72bf1fd3",
+    "dbc50d0bdcea50c75f6a9db2785e281ee336ab2f8966072205ec8b7e24f1c0a2"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptControls.cpp": [
+    "d4ebf951c61b1d832f223e9122b13166b6abb44d91a3d48d978f8299579482fa",
+    "1e4ded15c4b36005aef37c55ae4f323f2c8619dc548162fbf84ea8792f275faf"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptGraphics.cpp": [
+    "bc23fc2d9e42af2c880b83f367fdf1e9aa9272b2ce2d1bd0b89621f6a6537be8",
+    "336ce6496d86cbc83b367ab667356986cedfdb43db7f4f1d6a0b5288552a529a"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptMisc.cpp": [
+    "de26feeeef8556e66ef04a22e545104b2043cc3aaca55af079936a873abe2e8c",
+    "3164c739755079d2b912bf5f7e7fe55338fd1df4e39464b9b0cbfa649d4b9e55"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptUi.cpp": [
+    "5d8fec8844bac4865edc4cfd5cf00f66aad272671f460f663d48340e8bec90d3",
+    "c204666f9ddac1d6659f953add128142a072bf3d9b648fe9fd481c4f04883c91"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiTicketPurchase.cpp": [
+    "90337914b633b4746f24984faaea19e6e39c3ca0c84ab4a678be92cda8f038aa",
+    "4ec27bebbbf909a3162f88070b87ec2e5c8585d9e9aac7a952a00ea7f21bad6b"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiToolbar.cpp": [
+    "2545163d0a45cc0acf237838f02a3230eb4b6d412b6891a7ec35139f32d58295",
+    "3cf46fa3a866378110abe841027cd769250dceac33499c28c8bb0419ddbb73b6"
+  ],
+  "src/game/client/library/swgClientUserInterface/src/shared/parser/SwgCuiCommandParserDefault.cpp": [
+    "0a66228932944a43b96faddca039084b05cd97ef3c0fcca45dabecaba1379b9b",
+    "07cfd95d223f7760ed7c98f6f21e7854a8ad62f2caa6b86183dc83d144e3e38f"
+  ],
+  "src/engine/client/library/clientGame/src/shared/controller/flight_step.h": [
+    null,
+    "4e0a3a4b4031a333139ad925de2de687b07ba7bae1c098f8fcbf33558b22da19"
+  ],
+  "src/engine/shared/library/sharedFoundation/src/win32/recovery_owner.h": [
+    null,
+    "7afc2e7192df2eac4dc756f6571295c9c332939719bb33cc6756463c10923e9d"
+  ]
+}

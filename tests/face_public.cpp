@@ -1,4 +1,4 @@
-// Old Flurry | D3D9 face texture readback regression test
+// SWG Source | D3D9 face texture readback regression test
 //
 // Build in an x64 Visual Studio developer prompt. Set SWG_SRC to the root of
 // SWG-Source/client-tools with its original SurfaceCopy.h and TextureCompression.h.

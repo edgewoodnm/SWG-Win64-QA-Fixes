@@ -1,75 +1,77 @@
-# SWG Source Win64 · Native face fix
+# SWG Source · Win64 DirectX 12
 
-**Experimental Direct3D 9 patch by Old Flurry** for [SWG Source Win64 QA 290d3b69a](https://github.com/SWG-Source/client-tools/releases/tag/win64-qa-290d3b69a). Use it when the face renders black while the scalp and hands still look normal.
+**In memory of IRISH.**
 
-[View the patch](patches/0001-native-face-readback.patch) · [View the regression test](tests/face_public.cpp) · [Upstream revision](https://github.com/SWG-Source/client-tools/commit/320e35f52bb441f4404f20f05fb902cb82039786)
+A contribution from **edgewoodnm** to the SWG Source community.
 
-The patch changes one renderer file, `Direct3d9_RenderTarget.cpp`. It leaves the stock two-row toolbar, UI, preferences and server behavior unchanged. Use your existing Source development server and its game data. No custom assets, launcher changes or graphics wrappers are required.
+[Download the developer kit](https://github.com/edgewoodnm/SWG-Win64-QA-Fixes/releases/tag/dx12-irish-v1) · [Build instructions](#build-a-local-client) · [Graphics and client options](GRAPHICS.md) · [Tests](dx12/TESTING.md) · [Community license](LICENSE)
 
-## What failed
+This kit builds the complete Windows x64 client with native DirectX 12 as the default renderer. It preserves the original 24-slot, two-row toolbar and uses your Source server's existing login configuration, UI and game data. The build runs locally. The download contains source changes, build tools and tests. Supply your own authorized game files and dependencies.
 
-On our Radeon RX 7600 XT, `GetRenderTargetData` reported success while reading black pixels into lower mip levels of a system-memory texture. A separate plain surface per render mip returned the expected colors. Each surface matches the full render target's format and dimensions, as required by [Direct3D 9](https://learn.microsoft.com/en-us/windows/win32/api/d3d9/nf-d3d9-idirect3ddevice9-getrendertargetdata).
+## What is included
 
-The patch allocates surfaces on first use, reuses them for subsequent bakes and releases them on device loss. The final copy still crops rectangular textures. Render mip selection, the 512-pixel bake limit and the existing texture conversion stay unchanged.
-
-| Native Windows D3D9 on one RX 7600 XT | Cases passed in each of 10 paired runs |
+| Area | Behavior |
 | --- | --- |
-| Original system texture | 6 of 24, only mip 0 |
-| Plain system surfaces | 24 of 24 |
+| Graphics | Native DirectX 12, volumetric clouds, weather, terrain detail, longer view distances and texture-detail controls from the SWG 2.0 port. HD packs remain optional and separate. |
+| Faces | Restores full mip chains for DirectX 12 character baking. Uses reusable readback surfaces on the Direct3D 9 fallback. |
+| Startup | Preserves renderer preferences between sessions. One client owns recovery tracking so secondary windows and clean exits do not count as failed starts. |
+| Movement | Includes Malakai’s high-frame-rate running fix and an adjustment to manual space flight timing. Automatic flight and network scheduling keep their original timing. |
+| Settings | Merges machine preferences across windows, preserves character camera choices and fixes AFK drafts, command-button opacity, Windows-key options and several reset defaults. |
+| UI and stability | Skips a missing optional cooldown checkbox, guards invalid GCW map widgets, protects object registrations during cleanup and skips a final frame if its window has already closed. |
 
-Each run checks synthetic pixels at four render sizes from 512 to 64, full and half width, across three reuse cycles. The test checks both readback and the converted managed texture. Other GPUs may pass both paths. In-game verification on stock Source servers is still requested.
+This independent test build uses the stock Source commands, travel list, ability placement, space travel and network status checks. Instant ability animations are off by default. The kit adds no custom planets, items, encounters, artwork, server modules or replacement UI files.
 
-## Apply and build
+**After a graphics change**, click OK, fully exit the client and launch the same copy again. In Options → Graphics, confirm the selected mode says **running now**. See [Graphics and client options](GRAPHICS.md) for renderer selection, performance settings, the second toolbar row and troubleshooting. The same guide is included in the locally built runtime.
 
-Start in a new folder using a **VS 2026 x64 Developer Command Prompt**. Follow the [upstream Win64 guide](https://github.com/SWG-Source/client-tools/blob/320e35f52bb441f4404f20f05fb902cb82039786/docs/win64-native.md) for the v145 toolset, Git, CMake, Python 3.14+ and dependencies.
+**RX 7600 XT** users should choose native DX12 or Vulkan. On the affected adapter the client skips Windows D3D9On12 compatibility mode to avoid a corrupted display. Include the Vulkan libraries in the build for this fallback.
 
-```bat
-git clone https://github.com/edgewoodnm/SWG-Win64-QA-Fixes.git fixes
-git clone --branch win64-qa-290d3b69a --depth 1 https://github.com/SWG-Source/client-tools.git client-tools
-cd client-tools
-git rev-parse HEAD
-```
+## Build a local client
 
-Confirm the checkout reads `320e35f52bb441f4404f20f05fb902cb82039786`. Stop if the check fails.
+Use **Windows x64**, **Git for Windows**, **Python 3.10+**, and a Visual Studio x64 developer prompt with Desktop development with C++, MSVC v143 and a Windows SDK. Use a short path with room for a complete build. Internet access is required for the first build.
 
-```bat
-git apply --check ../fixes/patches/0001-native-face-readback.patch
-git apply ../fixes/patches/0001-native-face-readback.patch
-git diff --check
-git diff --stat
-python tools\build-vs2026\build.py --x64 --native-scene
-python -m unittest discover -s tools/build-vs2026
-```
-
-For incremental builds with matching dependencies already built, append `--client-only` to the build command. Keep the matching PDBs locally.
-
-## Compare on your GPU
-
-From the `client-tools` root, run the following with no local `d3d9.dll` beside the test executable. The standalone test uses the upstream `SurfaceCopy.h`. You can run it before building the full client, without game assets or login.
+Extract the release kit or clone this repository. From the directory containing this README, choose two **new** folders outside the game installation.
 
 ```bat
-cl /nologo /EHsc /O2 /W4 /std:c++17 /Isrc\engine\client\application\Direct3d9\src\win32 ..\fixes\tests\face_public.cpp d3d9.lib user32.lib
-face_public.exe
-face_public.exe --plain
+python -B dx12\build.py C:\SWG-build --out C:\SWG-runtime
 ```
 
-The first run models the original path and can exit 1 on affected systems. The second models the fix and should report `Total passed=24/24` with exit 0.
-
-## In-game verification
-
-1. Back up a separate test installation with the game closed. Copy the five matching Release files listed in the upstream guide into it. Keep its normal Source data and login configuration.
-2. Compare the same character before and after. Rotate the preview, switch characters and enter the world. Check faces on nearby characters as well.
-3. Switch window modes, reconnect and check the preview again. Confirm the original toolbar remains intact. Report the build, GPU, driver and test totals. Keep account details, dumps, configs and game files private.
-
-## Rollback
-
-Close the test client and restore all five original files together. To undo the patch on an otherwise unchanged source checkout, run these commands from `client-tools`.
+The tested VS 2026 configuration uses the 14.44.35207 compiler with the v145 build rules and the Windows SDK 10.0.26100.0. With those components installed, run this version instead.
 
 ```bat
-git apply -R --check ../fixes/patches/0001-native-face-readback.patch
-git apply -R ../fixes/patches/0001-native-face-readback.patch
+python -B dx12\build.py C:\SWG-build --vs18 --out C:\SWG-runtime
 ```
 
-## Credit
+The tool fetches the [SWG Source baseline](https://github.com/SWG-Source/client-tools/commit/949451032647e45e42c3aaef3f41b132c8af36e3) and verifies [Malakai’s original DX12 bundle](https://github.com/edgewoodnm/SWG-2.0-64-bit-Source/tree/62a2e7deb5fd157f3e341456de03ff9129e39156/client) at `0dc21e65c213a429628aaf3d51f2a6625c108737`. It checks source hashes before and after the patch, compiles the client and renderers, then checks the x64 runtime files and writes `SHA256SUMS.txt`. It does not install, launch or connect to a server.
 
-SWG Source maintains the upstream client. **Old Flurry** contributed the native readback fix and regression test. [Free noncommercial reuse with Old Flurry credit](LICENSE) applies to our original contributions. Upstream and third-party material retains its own terms. This is an independent community project.
+- Use `--prepare-only` without `--out` to inspect the patched source before compiling. Continue with `--resume` and your original build path.
+- Use `--local PATH` for a local Git repository containing the original port commit.
+- The runtime includes the two Vulkan alternatives from [DXVK 2.6.2](https://github.com/doitsujin/dxvk/releases/tag/v2.6.2) and [1.10.3](https://github.com/doitsujin/dxvk/releases/tag/v1.10.3). The tool checks the archives, DLLs and notices. Use `--without-dxvk` to leave these modes unavailable.
+- MSBuild uses the upstream Microsoft D3DX and DXC dependencies. Only use components you are authorized to build and run, including dPVS. Keep the assembled runtime local. No game archives or third-party binaries are distributed here.
+
+## Test on a Source development server
+
+1. Close the game. Make a separate copy of a working Source game installation and keep your normal copy intact. Preserve the server's own game archives, UI and login configuration. Back up any local graphics wrappers.
+2. Copy the contents of the new runtime directory into the test copy. Check the effective `[ClientGraphics]` settings below. Avoid later overrides, including settings written by a launcher.
+3. Run `SwgClient_r.exe` with the test folder as its working directory. Confirm **DirectX 12 native** in Graphics. Change a setting, exit normally, and confirm it survives a restart. Test character preview, loading into the world, both toolbar rows, running and manual flight.
+
+```ini
+[ClientGraphics]
+launcherGraphicsBackend=-1
+rasterMajor=7
+```
+
+The client selects backend 4 and loads `gl12_r.dll` by default. The two values above allow a saved player selection to take effect. Forcing `rasterMajor=12` overrides it. To roll back, close the test client and use the untouched installation.
+
+## Verification
+
+See [test commands and results](dx12/TESTING.md). Please report the GPU, driver, Windows build, renderer, symptoms and steps to reproduce. Keep account details, crash dumps and personal configuration private.
+
+The [separate native D3D9 patch](NATIVE-D3D9.md) targets the earlier QA 290d3b69a branch. The DX12 build already includes its own adapted fallback fix. Applying the two patch sets together is unsupported.
+
+## Credits
+
+- **SWG Source and contributors** — original client-tools project.
+- **Malakai (Final)** — SWG 2.0 x64 port, native DirectX 12 renderer and high-frame-rate running correction.
+- **edgewoodnm** — community integration, rendering fixes, flight timing, settings, stability changes and regression tests.
+
+The [SWG Source Community Contribution License](LICENSE) grants noncommercial use and integration of the contributor’s original work. The game, upstream code and dependencies retain their respective owners and terms.

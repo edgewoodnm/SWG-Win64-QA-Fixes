@@ -1,0 +1,1108 @@
+diff --git a/src/build/win32/swg_x64.proj b/src/build/win32/swg_x64.proj
+index 252647edb87f1995ec65a5fad5e1e2e41d0a25ee..21f19a65fdf176b3cd5d3192dec5a70266cbc3d3 100644
+--- a/src/build/win32/swg_x64.proj
++++ b/src/build/win32/swg_x64.proj
+@@ -107,10 +107,10 @@
+   <Target Name="Build" DependsOnTargets="FetchD3dx;FetchDxc">
+     <!-- libraries first, then the graphics DLLs, then the client program -->
+-    <MSBuild Projects="@(SwgLib)" Targets="Build" BuildInParallel="true" ContinueOnError="true" Properties="Configuration=Release;Platform=x64;BuildProjectReferences=false" />
+-    <MSBuild Projects="@(SwgDll)" Targets="Build" BuildInParallel="true" ContinueOnError="true" Properties="Configuration=Release;Platform=x64;BuildProjectReferences=false" />
+-    <MSBuild Projects="@(SwgExe)" Targets="Build" BuildInParallel="true" ContinueOnError="true" Properties="Configuration=Release;Platform=x64;BuildProjectReferences=false" />
++    <MSBuild Projects="@(SwgLib)" Targets="Build" BuildInParallel="true" ContinueOnError="ErrorAndStop" Properties="Configuration=Release;Platform=x64;BuildProjectReferences=false" />
++    <MSBuild Projects="@(SwgDll)" Targets="Build" BuildInParallel="true" ContinueOnError="ErrorAndStop" Properties="Configuration=Release;Platform=x64;BuildProjectReferences=false" />
++    <MSBuild Projects="@(SwgExe)" Targets="Build" BuildInParallel="true" ContinueOnError="ErrorAndStop" Properties="Configuration=Release;Platform=x64;BuildProjectReferences=false" />
+   </Target>
+   <Target Name="Clean">
+-    <MSBuild Projects="@(SwgLib);@(SwgDll);@(SwgExe)" Targets="Clean" BuildInParallel="true" ContinueOnError="true"
++    <MSBuild Projects="@(SwgLib);@(SwgDll);@(SwgExe)" Targets="Clean" BuildInParallel="true" ContinueOnError="ErrorAndStop"
+              Properties="Configuration=Release;Platform=x64;BuildProjectReferences=false" />
+   </Target>
+@@ -134,5 +134,5 @@
+        Tatooine and Hoth offline, New ground off and on (see smoke_test_x64.ps1; results in logs\smoke_test) -->
+   <Target Name="SmokeTestX64">
+-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)smoke_test_x64.ps1&quot; -CompileDir &quot;$(MSBuildThisFileDirectory)..\..\compile\x64&quot; -DepsDir &quot;$(SwgDepsDir).&quot; -SourceClient &quot;$(SwgSourceClient)&quot; -PlayerClient &quot;$(SwgTestClient)&quot; -TestDir &quot;$(SwgTestClient) smoke test&quot;" ContinueOnError="true" />
++    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)smoke_test_x64.ps1&quot; -CompileDir &quot;$(MSBuildThisFileDirectory)..\..\compile\x64&quot; -DepsDir &quot;$(SwgDepsDir).&quot; -SourceClient &quot;$(SwgSourceClient)&quot; -PlayerClient &quot;$(SwgTestClient)&quot; -TestDir &quot;$(SwgTestClient) smoke test&quot;" ContinueOnError="ErrorAndStop" />
+   </Target>
+ 
+diff --git a/src/engine/client/application/Direct3d12/src/win32/D3d9EmuDevice.cpp b/src/engine/client/application/Direct3d12/src/win32/D3d9EmuDevice.cpp
+index 41953429e01ec50098694a8891364ea1bd049cd2..29dd5ad99165b96af64e24db6eebd0430199a1df 100644
+--- a/src/engine/client/application/Direct3d12/src/win32/D3d9EmuDevice.cpp
++++ b/src/engine/client/application/Direct3d12/src/win32/D3d9EmuDevice.cpp
+@@ -800,4 +800,25 @@ bool D3d9Emu::Device::create(IDXGIFactory4 * factory, IDXGIAdapter1 * adapter, H
+ 	}
+ 
++	// Regression: character baking requests mip 3 from Levels=0 textures.
++	for (int pool = 0; pool < 2; ++pool)
++	{
++		Image * const image = new Image(*this, pool ? Image::K_system : Image::K_renderTarget,
++			D3DFMT_X8R8G8B8, 16, 16, 1, 0, pool ? 0 : D3DUSAGE_RENDERTARGET,
++			pool ? D3DPOOL_SYSTEMMEM : D3DPOOL_DEFAULT);
++		bool ok = image->create() && image->getLevels() == 5;
++		IDirect3DTexture9 * const texture = new IDirect3DTexture9(image);
++		IDirect3DSurface9 * surface = 0;
++		D3DSURFACE_DESC desc;
++		ok = ok && SUCCEEDED(texture->GetSurfaceLevel(3, &surface));
++		ok = ok && SUCCEEDED(surface->GetDesc(&desc)) && desc.Width == 2 && desc.Height == 2;
++		if (surface) surface->Release();
++		texture->Release();
++		log("self-test: skin-bake %s complete mip chain %s", pool ? "system-memory" : "render-target", ok ? "ok" : "FAILED");
++		if (!ok)
++		{
++			error = "skin-bake mip-chain self-test failed";
++			return false;
++		}
++	}
+ 	log("device ready: %ux%u, %s, %u frames in flight, tearing %s", m_parameters.BackBufferWidth, m_parameters.BackBufferHeight, m_parameters.Windowed ? "windowed" : "full screen (borderless)", cms_frames, m_allowTearing ? "available" : "not available");
+ 	return true;
+diff --git a/src/engine/client/application/Direct3d12/src/win32/D3d9EmuResources.cpp b/src/engine/client/application/Direct3d12/src/win32/D3d9EmuResources.cpp
+index b2074d3c1961c3d6b042b765e1e3583bcfa8ea0c..c4722166f253865c06ebcd1f6ee8c9d8f7dfd8ce 100644
+--- a/src/engine/client/application/Direct3d12/src/win32/D3d9EmuResources.cpp
++++ b/src/engine/client/application/Direct3d12/src/win32/D3d9EmuResources.cpp
+@@ -259,6 +259,7 @@ D3d9Emu::Image::Image(Device & device, Kind kind, D3DFORMAT format, UINT width,
+ 	if (m_levels == 0)
+ 		m_levels = (usage & D3DUSAGE_AUTOGENMIPMAP) ? 1 : fullMipCount(m_width, m_height, kind == K_volume ? m_depth : 1);
+-	if (kind == K_renderTarget || kind == K_depthStencil || kind == K_system)
+-		m_levels = levels ? levels : 1;
++	// Levels=0 requests the complete mip chain for textures in every pool.
++	// Skin baking reads smaller mips of both render-target and system-memory
++	// textures. Standalone surfaces explicitly pass one level at creation.
+ 	m_haveSrv[0] = m_haveSrv[1] = false;
+ 	m_srv[0].ptr = m_srv[1].ptr = 0;
+diff --git a/src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp b/src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp
+index 082b2017fe79aeefd3bdd9b5b09fc6436da99571..7abcfef2f1c15cf0d06a39c0bada4966eaebb083 100644
+--- a/src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp
++++ b/src/engine/client/application/Direct3d9/src/win32/Direct3d9_RenderTarget.cpp
+@@ -31,6 +31,8 @@ namespace Direct3d9_RenderTargetNamespace
+ 	IDirect3DSurface9     *ms_primaryDepthStencilSurface;
+ 
+-	IDirect3DTexture9     *ms_systemMemoryTexture;
+-	IDirect3DSurface9     *ms_systemMemorySurface;
++	// One plain readback surface per selected render mip. Released on device loss.
++	int const              cms_readbackLevels = 4;
++	IDirect3DSurface9     *ms_readbackSurfaces[cms_readbackLevels] = {};
++	int                    ms_readbackMip;
+ 
+ 	IDirect3DTexture9     *ms_renderTargetTexture;
+@@ -93,11 +95,4 @@ void Direct3d9_RenderTarget::restoreDevice()
+ 		FATAL(ms_renderTargetTexture == NULL, ("RenderTarget renderTargetTexture is null"));
+ 	}
+-
+-	if (!ms_systemMemoryTexture) 
+-	{
+-		HRESULT hresult = device->CreateTexture(cms_bakedTextureMaxDimension, cms_bakedTextureMaxDimension, 0, 0, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &ms_systemMemoryTexture, NULL);
+-		FATAL_DX_HR("CreateTexture failed for system memory texture %s", hresult);
+-		FATAL(ms_systemMemoryTexture == NULL, ("RenderTarget systemMemoryTexture is null"));
+-	}
+ }
+ 
+@@ -138,9 +133,11 @@ void Direct3d9_RenderTarget::lostDevice()
+ 	}
+ 
+-	// release the system memory surface
+-	if (ms_systemMemorySurface)
++	for (int i = 0; i < cms_readbackLevels; ++i)
+ 	{
+-		ms_systemMemorySurface->Release();
+-		ms_systemMemorySurface = NULL;
++		if (ms_readbackSurfaces[i])
++		{
++			IGNORE_RETURN(ms_readbackSurfaces[i]->Release());
++			ms_readbackSurfaces[i] = NULL;
++		}
+ 	}
+ 
+@@ -151,11 +148,4 @@ void Direct3d9_RenderTarget::lostDevice()
+ 		ms_renderTargetTexture = NULL;
+ 	}
+-
+-	// release the system memory texture
+-	if (ms_systemMemoryTexture)
+-	{
+-		ms_systemMemoryTexture->Release();
+-		ms_systemMemoryTexture = NULL;
+-	}
+ }
+ 
+@@ -188,5 +178,4 @@ void Direct3d9_RenderTarget::setRenderTarget(Texture *texture, CubeFace cubeFace
+ {
+ 	NOT_NULL(ms_renderTargetTexture);
+-	NOT_NULL(ms_systemMemoryTexture);
+ 	NOT_NULL(texture);
+ 
+@@ -241,9 +230,4 @@ void Direct3d9_RenderTarget::setRenderTarget(Texture *texture, CubeFace cubeFace
+ 		}
+ 
+-		// get the temporary system memory surface that will be used later in the call to GetRenderTargetData().
+-		//		this surface matches the dimensions and format of the render target surface
+-		hresult = ms_systemMemoryTexture->GetSurfaceLevel(mip, &ms_systemMemorySurface);
+-		FATAL_DX_HR("GetSurfaceLevel() failed for system memory surface %s", hresult);
+-
+ 		// get the render target surface
+ 		hresult = ms_renderTargetTexture->GetSurfaceLevel(mip, &ms_renderSurface);
+@@ -251,4 +235,18 @@ void Direct3d9_RenderTarget::setRenderTarget(Texture *texture, CubeFace cubeFace
+ 		NOT_NULL(ms_renderSurface);
+ 
++		// A system texture's lower mips can read back black even on S_OK.
++		// Match the full render surface here. The copy rect can be smaller.
++		FATAL(mip < 0 || mip >= cms_readbackLevels, ("Invalid readback mip %d", mip));
++		ms_readbackMip = mip;
++		if (!ms_readbackSurfaces[mip])
++		{
++			D3DSURFACE_DESC desc = {};
++			hresult = ms_renderSurface->GetDesc(&desc);
++			FATAL_DX_HR("GetDesc failed for bake render surface %s", hresult);
++			hresult = device->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format,
++				D3DPOOL_SYSTEMMEM, &ms_readbackSurfaces[mip], NULL);
++			FATAL_DX_HR("CreateOffscreenPlainSurface failed for bake readback %s", hresult);
++		}
++
+ 		// set depth stencil surface to null
+ 		hresult = device->SetDepthStencilSurface(NULL);
+@@ -300,5 +298,6 @@ bool Direct3d9_RenderTarget::copyRenderTargetToNonRenderTargetTexture()
+ 
+ 		// copy the render target data to the system memory surface
+-		HRESULT hresult = device->GetRenderTargetData(ms_renderSurface, ms_systemMemorySurface);
++		IDirect3DSurface9 * const readback = NON_NULL(ms_readbackSurfaces[ms_readbackMip]);
++		HRESULT hresult = device->GetRenderTargetData(ms_renderSurface, readback);
+ 		if (hresult == D3DERR_DEVICELOST)
+ 			result = false;
+@@ -315,5 +314,5 @@ bool Direct3d9_RenderTarget::copyRenderTargetToNonRenderTargetTexture()
+ 
+ 			// copy the system memory surface to the user surface
+-			hresult = D3DXLoadSurfaceFromSurface(ms_userSurface, NULL, &rMoveRect, ms_systemMemorySurface, NULL, &rMoveRect, D3DX_FILTER_NONE, 0);
++			hresult = D3DXLoadSurfaceFromSurface(ms_userSurface, NULL, &rMoveRect, readback, NULL, &rMoveRect, D3DX_FILTER_NONE, 0);
+ 			FATAL_DX_HR("D3DXLoadSurfaceFromSurface failed %s", hresult);
+ 		}
+@@ -324,7 +323,4 @@ bool Direct3d9_RenderTarget::copyRenderTargetToNonRenderTargetTexture()
+ 	ms_userSurface = 0;
+ 
+-	IGNORE_RETURN(ms_systemMemorySurface->Release());
+-	ms_systemMemorySurface = 0;
+-
+ 	IGNORE_RETURN(ms_renderSurface->Release());
+ 	ms_renderSurface = 0;
+diff --git a/src/engine/client/library/clientDirectInput/src/win32/DirectInput.cpp b/src/engine/client/library/clientDirectInput/src/win32/DirectInput.cpp
+index b99f30af0d784c0716c63b8815ab84b5a78ac575..2661ad3a993717b719d6cb0fce3ee97d1ecacd60 100644
+--- a/src/engine/client/library/clientDirectInput/src/win32/DirectInput.cpp
++++ b/src/engine/client/library/clientDirectInput/src/win32/DirectInput.cpp
+@@ -20,4 +20,5 @@
+ #include "sharedFile/Iff.h"
+ #include "sharedUtility/DataTable.h"
++#include "sharedUtility/LocalMachineOptionManager.h"
+ 
+ 
+@@ -121,6 +122,4 @@ namespace DirectInputNamespace
+ 		bool  m_mayHaveAltEnter;
+ 		bool  m_shouldDiscardNextKeyboardInput;
+-		bool  m_windowsKeyEnabledWhenFullscreen;
+-		bool  m_windowsKeyEnabledWhenWindowed;
+ 
+ 		DirectInput::ScreenShotFunction         m_screenShotFunction;
+@@ -316,4 +315,6 @@ namespace DirectInputNamespace
+ 	Devices                           ms_devices;
+ 	KeyboardDevice *                  ms_keyboardDevice;
++	bool ms_windowsKeyEnabledWhenFullscreen;
++	bool ms_windowsKeyEnabledWhenWindowed;
+ 	MouseDevice *                     ms_mouseDevice;
+ #ifdef _WIN64
+@@ -491,6 +492,4 @@ KeyboardDevice::KeyboardDevice(const GUID &newDeviceGuid, int newMaxBufferedEven
+ 	m_mayHaveMenuTap(false),
+ 	m_mayHaveAltEnter(false),
+-	m_windowsKeyEnabledWhenFullscreen(false),
+-	m_windowsKeyEnabledWhenWindowed(false),
+ 	m_screenShotFunction(NULL),
+ 	m_toggleWindowedModeFunction(NULL),
+@@ -507,6 +506,4 @@ KeyboardDevice::KeyboardDevice(const GUID &newDeviceGuid, int newMaxBufferedEven
+ 
+ 	// set the cooperative level
+-	m_windowsKeyEnabledWhenFullscreen = ConfigClientDirectInput::getWindowsKeyEnabledWhenFullscreen();
+-	m_windowsKeyEnabledWhenWindowed = ConfigClientDirectInput::getWindowsKeyEnabledWhenWindowed();
+ 	setCooperativeLevel();
+ 
+@@ -530,5 +527,5 @@ KeyboardDevice::~KeyboardDevice()
+ void KeyboardDevice::setCooperativeLevel()
+ {
+-	bool const isWindowKeyEnabled = ms_isWindowedFunction() ? m_windowsKeyEnabledWhenWindowed : m_windowsKeyEnabledWhenFullscreen;
++	bool const isWindowKeyEnabled = ms_isWindowedFunction() ? ms_windowsKeyEnabledWhenWindowed : ms_windowsKeyEnabledWhenFullscreen;
+ 	HRESULT const hresult = m_directInputDevice->SetCooperativeLevel(ms_window, DISCL_FOREGROUND | DISCL_NONEXCLUSIVE | (isWindowKeyEnabled ? 0 : DISCL_NOWINKEY));
+ 	FATAL_HR("failed to set cooperative level (%d)", hresult);
+@@ -705,5 +702,5 @@ void KeyboardDevice::submitEvent()
+ bool KeyboardDevice::getFullscreenWindowsKeyEnabled() const
+ {
+-	return m_windowsKeyEnabledWhenFullscreen;
++	return ms_windowsKeyEnabledWhenFullscreen;
+ }
+ 
+@@ -714,5 +711,5 @@ void KeyboardDevice::setFullscreenWindowsKeyEnabled(bool enabled)
+ 	unacquire();
+ 
+-	m_windowsKeyEnabledWhenFullscreen = enabled;
++	ms_windowsKeyEnabledWhenFullscreen = enabled;
+ 	setCooperativeLevel();
+ 
+@@ -725,5 +722,5 @@ void KeyboardDevice::setFullscreenWindowsKeyEnabled(bool enabled)
+ bool KeyboardDevice::getWindowedWindowsKeyEnabled() const
+ {
+-	return m_windowsKeyEnabledWhenWindowed;
++	return ms_windowsKeyEnabledWhenWindowed;
+ }
+ 
+@@ -734,5 +731,5 @@ void KeyboardDevice::setWindowedWindowsKeyEnabled(bool enabled)
+ 	unacquire();
+ 
+-	m_windowsKeyEnabledWhenWindowed = enabled;
++	ms_windowsKeyEnabledWhenWindowed = enabled;
+ 	setCooperativeLevel();
+ 
+@@ -1947,4 +1944,8 @@ void DirectInput::install(HINSTANCE instanceHandle, HWND window, DWORD menuKey,
+ 
+ 	// setup DirectInput::Device for each device the client wants handled
++	ms_windowsKeyEnabledWhenFullscreen = ConfigClientDirectInput::getWindowsKeyEnabledWhenFullscreen();
++	LocalMachineOptionManager::registerOption(ms_windowsKeyEnabledWhenFullscreen, "SourceClientInput", "windowsKeyEnabledWhenFullscreen");
++	ms_windowsKeyEnabledWhenWindowed = ConfigClientDirectInput::getWindowsKeyEnabledWhenWindowed();
++	LocalMachineOptionManager::registerOption(ms_windowsKeyEnabledWhenWindowed, "SourceClientInput", "windowsKeyEnabledWhenWindowed");
+ 	installKeyboardDevice(menuKey);
+ 	installMouseDevice();
+diff --git a/src/engine/client/library/clientGame/src/shared/controller/PlayerShipController.cpp b/src/engine/client/library/clientGame/src/shared/controller/PlayerShipController.cpp
+index aba19ecbeb90b7dd4b431916b629914d6d18c362..282a1d00b1be1e71800a20a664db49b94d51e295 100644
+--- a/src/engine/client/library/clientGame/src/shared/controller/PlayerShipController.cpp
++++ b/src/engine/client/library/clientGame/src/shared/controller/PlayerShipController.cpp
+@@ -55,4 +55,6 @@
+ #include "sharedNetworkMessages/ShipUpdateTransformMessage.h"
+ #include "sharedObject/Appearance.h"
++#include "sharedObject/AlterScheduler.h"
++#include "flight_step.h"
+ #include "sharedObject/CellProperty.h"
+ #include "sharedObject/NetworkIdManager.h"
+@@ -749,5 +751,11 @@ float PlayerShipController::realAlter(float const elapsedTime)
+ 	else
+ 	{
+-		m_shipDynamicsModel->model(elapsedTime, yawPosition, pitchPosition, rollPosition, getThrottlePosition(), ClientShipObjectInterface(owner));
++		// Only compensate the normal, manually piloted space motion step.
++        bool const localSpaceFlight = Game::isSpace() && groundScene &&
++            groundScene->getCurrentView() == GroundScene::CI_cockpit && !m_lockInputState &&
++            !m_autopilotEngaged && owner->isInWorldCell() && Game::getConstPlayerPilotedShip() == owner &&
++            playerCreature && !playerCreature->getState(States::Frozen);
++        float const motionTime = pilotMotionStep(elapsedTime, AlterScheduler::getTimeSinceLastFrame(), localSpaceFlight);
++        m_shipDynamicsModel->model(motionTime, yawPosition, pitchPosition, rollPosition, getThrottlePosition(), ClientShipObjectInterface(owner));
+ 
+ 		//-- x64 port (atmospheric flight): over a planet the ground is solid. The ship skims along it, but flying
+@@ -800,5 +808,5 @@ float PlayerShipController::realAlter(float const elapsedTime)
+ 		m_serverShipDynamicsModel->setPitchRate(m_shipDynamicsModel->getPitchRate());
+ 		m_serverShipDynamicsModel->setRollRate(m_shipDynamicsModel->getRollRate());
+-		m_serverShipDynamicsModel->predict(elapsedTime, ClientShipObjectInterface(owner));
++		m_serverShipDynamicsModel->predict(motionTime, ClientShipObjectInterface(owner));
+ 	}
+ 
+diff --git a/src/engine/client/library/clientGraphics/src/win32/Graphics.cpp b/src/engine/client/library/clientGraphics/src/win32/Graphics.cpp
+index 60dbc535e0ae87c10b005fe14563cf94378c1c9a..7bb974903e3d7a297cc8384c9254b608081eea72 100644
+--- a/src/engine/client/library/clientGraphics/src/win32/Graphics.cpp
++++ b/src/engine/client/library/clientGraphics/src/win32/Graphics.cpp
+@@ -51,6 +51,10 @@
+ // ======================================================================
+ 
++extern bool sourceClientRecoveryOwner();
++extern void sourceClientClaimRecovery();
++
+ namespace GraphicsNamespace
+ {
++	bool ms_finishedGraphicsInstall = false;
+ 	void  remove();
+ 	void  displayModeChanged();
+@@ -107,5 +111,5 @@ namespace GraphicsNamespace
+ 	int                                       ms_windowX = INT_MAX;
+ 	// x64 port: graphics backend (see Direct3d9BackendNamespace): the choice saved in Options, and the one running
+-	int                                       ms_graphicsBackend = 0;
++	int                                       ms_graphicsBackend = 4;
+ 	int                                       ms_graphicsBackendInUse = -1;
+ 	int                                       ms_graphicsBackendFromLauncher = -1;   // [ClientGraphics] launcherGraphicsBackend, -1 = none
+@@ -386,5 +390,8 @@ bool Graphics::install()
+ 	//-- so a marker still here at the next start means the last session ended like that. Two in a row on Vulkan: this
+ 	//-- PC switches to DirectX 12 (not if the launcher asks for Vulkan - the player chose that there).
++	sourceClientClaimRecovery();
++	int const initialBackend = wantedBackend;
+ 	int unexplainedEnds = 0;
++	if (sourceClientRecoveryOwner())
+ 	{
+ 		FILE * file = 0;
+@@ -392,6 +399,6 @@ bool Graphics::install()
+ 		{
+ 			int backend = -1, count = 0;
+-			if (fscanf_s(file, "%d %d", &backend, &count) == 2 && (backend == 0 || backend == 1 || backend == 4))
+-				unexplainedEnds = count + 1;
++			if (fscanf_s(file, "%d %d", &backend, &count) == 2 && backend == wantedBackend && (backend == 0 || backend == 1 || backend == 4))
++				unexplainedEnds = count > 0 ? 2 : 1;
+ 			fclose(file);
+ 			x64GraphicsLog("the last session (backend %d) ended without a crash report or a normal exit", backend);
+@@ -420,4 +427,5 @@ bool Graphics::install()
+ 	//-- GraphicsNamespace::remove; the crash handler counts - SetupSharedFoundation). Three in a row: this PC goes to its
+ 	//-- card's own choice, in case the new renderer is what keeps failing here.
++	if (sourceClientRecoveryOwner())
+ 	{
+ 		int crashes = 0;
+@@ -445,5 +453,5 @@ bool Graphics::install()
+ 	//-- failed Vulkan start, and that becomes this PC's choice. (A backend that can't start at all, or can't make a
+ 	//-- device, is skipped by Direct3d9 by itself - see Direct3d9BackendNamespace.)
+-	if (GetFileAttributesA(cms_graphicsStartMarker) != INVALID_FILE_ATTRIBUTES && ms_graphicsBackendFromLauncher < 0)
++	if (sourceClientRecoveryOwner() && wantedBackend == initialBackend && GetFileAttributesA(cms_graphicsStartMarker) != INVALID_FILE_ATTRIBUTES && ms_graphicsBackendFromLauncher < 0)
+ 	{
+ 		int const other = wantedBackend == 4 ? cardFallback : ((wantedBackend == 0 || wantedBackend == 1) ? 2 : 0);   // native DirectX 12 goes to the card's own choice
+@@ -455,4 +463,5 @@ bool Graphics::install()
+ 		unexplainedEnds = 0;
+ 	}
++	if (sourceClientRecoveryOwner())
+ 	{
+ 		HANDLE const marker = CreateFileA(cms_graphicsStartMarker, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+@@ -540,4 +549,5 @@ bool Graphics::install()
+ 	ms_frameBufferMaxHeight = gl_install.height;
+ 	ms_graphicsBackendInUse = ms_rasterMajor == 12 ? (gl_install.graphicsBackendUsed >= 0 ? 4 : -1) : gl_install.graphicsBackendUsed;
++	if (sourceClientRecoveryOwner())
+ 	{
+ 		FILE * file = 0;
+@@ -584,4 +594,5 @@ bool Graphics::install()
+ 		ms_screenShotFormat = GSSF_jpg;
+ 
++	ms_finishedGraphicsInstall = true;
+ 	return true;
+ }
+@@ -600,8 +611,12 @@ void GraphicsNamespace::remove(void)
+ {
+ 	// x64 port: a normal exit - this session did not end the hard way (see the session marker in Graphics::install)
+-	IGNORE_RETURN(DeleteFileA(cms_graphicsSessionMarker));
+-	IGNORE_RETURN(DeleteFileA(cms_graphicsDx12CrashCount));
+-
+-	// unconstrain the mouse cursor
++	if (sourceClientRecoveryOwner() && ms_finishedGraphicsInstall && !ExitChain::isFataling())
++    {
++        IGNORE_RETURN(DeleteFileA(cms_graphicsStartMarker));
++        IGNORE_RETURN(DeleteFileA(cms_graphicsSessionMarker));
++        IGNORE_RETURN(DeleteFileA(cms_graphicsDx12CrashCount));
++    }
++
++    // unconstrain the mouse cursor
+ 	ms_allowMouseCursorConstrained = false;
+ 	ClipCursor(NULL);
+@@ -1298,5 +1313,5 @@ namespace GraphicsCursorNamespace { void flushSystemMouseCursorPosition(); }
+ static void graphicsStartedCheck()
+ {
+-	if (ms_graphicsStartPresents < 300 && ++ms_graphicsStartPresents == 300)
++	if (sourceClientRecoveryOwner() && ms_graphicsStartPresents < 300 && ++ms_graphicsStartPresents == 300)
+ 		IGNORE_RETURN(DeleteFileA(cms_graphicsStartMarker));
+ }
+diff --git a/src/engine/client/library/clientSkeletalAnimation/src/shared/controller/TrackAnimationController_Track.cpp b/src/engine/client/library/clientSkeletalAnimation/src/shared/controller/TrackAnimationController_Track.cpp
+index 9ebb83df3bae140eec3ecc088552f6509712cd60..c09b6446fe497b7b32c2c2daf74d76611f5ca7c7 100644
+--- a/src/engine/client/library/clientSkeletalAnimation/src/shared/controller/TrackAnimationController_Track.cpp
++++ b/src/engine/client/library/clientSkeletalAnimation/src/shared/controller/TrackAnimationController_Track.cpp
+@@ -30,7 +30,4 @@
+ namespace TrackAnimationControllerTrackNamespace
+ {
+-	// Min time to apply to animations, used during looped animation processing.
+-	float const cs_minTimeToApply = 0.005f;
+-
+ 	// We should not apply more than 3 animations per frame.  If so, it is a bug
+ 	// and could cause an infinite loop.
+@@ -193,5 +190,6 @@ void TrackAnimationController::Track::alter(float const originalTimeDelta, bool
+ 
+ 			}
+-			else if (deltaTime >= cs_minTimeToApply)
++			// Any positive remainder signals cycle end, even on frames shorter than 5 ms.
++			else if (deltaTime > 0.0f)
+ 			{
+ 				// Animation finished the current cycle.  Either loop or feed next entry in the queue.
+diff --git a/src/engine/client/library/clientUserInterface/src/shared/core/CuiPreferences.cpp b/src/engine/client/library/clientUserInterface/src/shared/core/CuiPreferences.cpp
+index cf1c400602c3ae3ad65335f6492e00ea9f8997ad..ddc577d548180b7de3996a61f0d82c56342c1208 100644
+--- a/src/engine/client/library/clientUserInterface/src/shared/core/CuiPreferences.cpp
++++ b/src/engine/client/library/clientUserInterface/src/shared/core/CuiPreferences.cpp
+@@ -755,4 +755,6 @@ void CuiPreferences::install ()
+ 	REGISTER_OPTION(rotateInventoryObjects);
+ 	REGISTER_OPTION(showInterestingAppearance);
++	REGISTER_OPTION(commandButtonOpacity);
++	ms_commandButtonOpacity = std::max(0.0f, std::min(ms_commandButtonOpacity, 1.0f));
+ 	REGISTER_OPTION(showAFKSpeech);
+ 	REGISTER_OPTION(showNPCSpeech);
+@@ -760,5 +762,9 @@ void CuiPreferences::install ()
+ 	REGISTER_OPTION(reticleSelect);
+ 	REGISTER_OPTION(radarSelect);
+-	REGISTER_OPTION(spaceCameraElasticity);
++	// Retain the legacy machine fallback independently of the active pilot.
++	static float machineSpaceCameraElasticity;
++	machineSpaceCameraElasticity = ms_spaceCameraElasticity;
++	LocalMachineOptionManager::registerOption(machineSpaceCameraElasticity, KeyName, "spaceCameraElasticity");
++	ms_spaceCameraElasticity = machineSpaceCameraElasticity;
+ 	REGISTER_OPTION(shipDestroyDetailBias);
+ 	REGISTER_OPTION(shipDebrisLifespan);
+diff --git a/src/engine/shared/library/sharedFoundation/src/win32/SetupSharedFoundation.cpp b/src/engine/shared/library/sharedFoundation/src/win32/SetupSharedFoundation.cpp
+index 446d86dd9aa574b35c9e4e0ea924116e93d10de6..7941ca0e4842ea65ac38dea35b96fca6fe851497 100644
+--- a/src/engine/shared/library/sharedFoundation/src/win32/SetupSharedFoundation.cpp
++++ b/src/engine/shared/library/sharedFoundation/src/win32/SetupSharedFoundation.cpp
+@@ -39,4 +39,6 @@
+ // ======================================================================
+ 
++#include "recovery_owner.h"
++
+ namespace FatalNamespace
+ {
+@@ -156,4 +158,6 @@ LONG __stdcall SetupSharedFoundationNamespace::MyUnhandledExceptionFilter(LPEXCE
+ 		timestamp += static_cast<unsigned int>(t.tm_sec);
+ 
++		if (sourceClientRecoveryOwner())
++		{
+ 		// x64 port: this end has a crash report, so it isn't one of the unexplained Vulkan ends the graphics safety net
+ 		// counts (clientGraphics Graphics::install, x64_graphics_session.txt)
+@@ -187,4 +191,6 @@ LONG __stdcall SetupSharedFoundationNamespace::MyUnhandledExceptionFilter(LPEXCE
+ 		IGNORE_RETURN(DeleteFileA("x64_graphics_session.txt"));
+ 
++		}
++
+ 		static char fileName[512];
+ 
+diff --git a/src/engine/shared/library/sharedObject/src/shared/object/NetworkIdManager.cpp b/src/engine/shared/library/sharedObject/src/shared/object/NetworkIdManager.cpp
+index c12cf5012ca6714876d3f2c6be35c80e5f0a93c2..379eedc8f9fd2a2e8735258f74f7c3d1e11e823d 100644
+--- a/src/engine/shared/library/sharedObject/src/shared/object/NetworkIdManager.cpp
++++ b/src/engine/shared/library/sharedObject/src/shared/object/NetworkIdManager.cpp
+@@ -88,5 +88,11 @@ void NetworkIdManager::removeObject(const Object & sourceObject)
+ 
+ 	if(sourceObject.getNetworkId() != NetworkId::cms_invalid)
+-		map.erase(map.find(sourceObject.getNetworkId()));
++	{
++		NetworkIdObjectHashMap::iterator const found = map.find(sourceObject.getNetworkId());
++		// A duplicate or already-unregistered object must not erase another
++		// object's registration. erase(end()) is undefined with the x64 STL.
++		if (found != map.end() && found->second == &sourceObject)
++			map.erase(found);
++	}
+ }
+ 
+diff --git a/src/engine/shared/library/sharedUtility/src/shared/OptionManager.cpp b/src/engine/shared/library/sharedUtility/src/shared/OptionManager.cpp
+index 2ba423ed6e0b790de3eae0024e4be0a056e86804..843ad93fb833bc8324cac8aa76b6df48bbbd15ab 100644
+--- a/src/engine/shared/library/sharedUtility/src/shared/OptionManager.cpp
++++ b/src/engine/shared/library/sharedUtility/src/shared/OptionManager.cpp
+@@ -40,4 +40,121 @@ namespace OptionManagerNamespace
+ using namespace OptionManagerNamespace;
+ 
++#include <windows.h>
++namespace
++{
++    // One LocalMachineOptionManager per process. Its registrations are append-only.
++    OptionManager const *s_machineOwner = nullptr;
++    typedef std::vector<std::string> MachineValues;
++    MachineValues *s_machineValues = nullptr;
++
++    template<class Entry> std::string machineValue(Entry const &o)
++    {
++        switch (o.getType())
++        {
++        case Entry::T_bool: return *o.m_bool ? "1" : "0";
++        case Entry::T_int: return std::string(reinterpret_cast<char const *>(o.m_int), sizeof(*o.m_int));
++        case Entry::T_float: return std::string(reinterpret_cast<char const *>(o.m_float), sizeof(*o.m_float));
++        case Entry::T_stdString: return *o.m_stdString;
++        case Entry::T_unicodeString:
++            return std::string(reinterpret_cast<char const *>(o.m_unicodeString->c_str()),
++                               o.m_unicodeString->size() * sizeof(*o.m_unicodeString->c_str()));
++        }
++        return std::string();
++    }
++
++    // Serialize only the short read/merge/replace transaction within this install.
++    struct MachineWrite
++    {
++        HANDLE lock;
++        MachineWrite() : lock(INVALID_HANDLE_VALUE)
++        {
++            for (unsigned i=0; i<50; ++i)
++            {
++                lock=CreateFileA("local_machine_options.iff.lock", GENERIC_WRITE, 0, nullptr,
++                                 OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++                if (lock != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION)
++                    break;
++                Sleep(2);
++            }
++        }
++        ~MachineWrite() { if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock); }
++    };
++
++    // Iff reads from the virtual search path. Only merge a file that matches
++    // the physical target, including on installs with loose overrides.
++    bool machineDiskMatches(char const *path, void const *data, int size)
++    {
++        HANDLE const file=CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr,
++                                      OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
++        if (file==INVALID_HANDLE_VALUE)
++            return false;
++        LARGE_INTEGER length={};
++        bool matches=GetFileSizeEx(file,&length) && length.QuadPart==size;
++        char block[4096];
++        for (int i=0; matches && i<size;)
++        {
++            DWORD const need=static_cast<DWORD>(size-i>4096 ? 4096 : size-i);
++            DWORD count=0;
++            matches=ReadFile(file,block,need,&count,nullptr) && count==need &&
++                    !memcmp(block,static_cast<char const *>(data)+i,need);
++            i+=static_cast<int>(need);
++        }
++        CloseHandle(file);
++        return matches;
++    }
++
++    // Never mutate running options or mark externally changed values as our edits.
++    template<class Entries> bool mergeMachine(Entries const &local, Entries &disk,
++                                              MachineValues const &before, MachineValues &current)
++    {
++        bool dirty=false;
++        for (auto const &o : local)
++        {
++            current.push_back(machineValue(o));
++            auto const found=std::find_if(disk.begin(), disk.end(), [&](auto const &d)
++            {
++                return o.getType()==d.getType() && o.m_version==d.m_version &&
++                       !strcmp(o.m_section, d.m_section) && !strcmp(o.m_name, d.m_name);
++            });
++            if (found==disk.end())
++            {
++                disk.push_back(o);
++                dirty=true;
++            }
++            else if (before[current.size()-1]!=current.back())
++            {
++                *found=o;
++                dirty=true;
++            }
++        }
++        return dirty;
++    }
++
++    template<class Load, class Save> bool updateMachine(char const *path, Load load, Save save)
++    {
++        MachineWrite guard;
++        if (guard.lock == INVALID_HANDLE_VALUE)
++            return false;
++        DWORD const attr=GetFileAttributesA(path);
++        if (attr==INVALID_FILE_ATTRIBUTES)
++        {
++            if (GetLastError()!=ERROR_FILE_NOT_FOUND)
++                return false;
++        }
++        else if ((attr & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
++                 || !load())
++            return false;
++
++        char tmp[MAX_PATH];
++        if (!GetTempFileNameA(".", "ofp", 0, tmp))
++            return false;
++        if (save(tmp) && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING))
++            return true;
++        DeleteFileA(tmp);
++        return false;
++    }
++}
++
++
+ //===================================================================
+ // PUBLIC Option
+@@ -151,4 +268,11 @@ OptionManager::OptionManager () :
+ OptionManager::~OptionManager ()
+ {
++    if (s_machineOwner==this)
++    {
++        delete s_machineValues;
++        s_machineValues=nullptr;
++        s_machineOwner=nullptr;
++    }
++
+ 	clearSavedLists ();
+ 
+@@ -170,5 +294,11 @@ void OptionManager::load (char const * const fileName)
+ 		return;
+ 
+-	if (TreeFile::exists(fileName))
++	if (!s_machineOwner && !strcmp(fileName, "local_machine_options.iff") && m_registeredOptionList->empty())
++    {
++        s_machineOwner=this;
++        s_machineValues=new MachineValues;
++    }
++
++    if (TreeFile::exists(fileName))
+ 	{
+ 		if (Iff::isValid(fileName))
+@@ -212,4 +342,42 @@ void OptionManager::save (char const * const fileName)
+ 		return;
+ 
++
++    if (s_machineOwner == this && !strcmp(fileName, "local_machine_options.iff"))
++    {
++        if (s_machineValues->size()!=m_registeredOptionList->size() || m_registeredOptionList->empty())
++            return;
++        OptionManager latest;
++        MachineValues current;
++        auto readLatest=[&]() -> bool
++        {
++            Iff disk;
++            if (!Iff::isValid(fileName) || !disk.open(fileName,true) || disk.getRawDataSize()<24)
++                return false;
++            auto const data=disk.getRawData();
++            // Native loader ignores 0000/0001, migrates 0002 and reads 0003.
++            // Leave unknown formats intact rather than treating them as blank.
++            if (memcmp(data,"FORM",4) || memcmp(data+8,"OPTNFORM",8) ||
++                memcmp(data+20,"000",3) || data[23]<'0' || data[23]>'3' ||
++                !machineDiskMatches(fileName,data,disk.getRawDataSize()))
++                return false;
++            latest.load(disk);
++            return true;
++        };
++        auto writeMerged=[&](char const *tmp) -> bool
++        {
++            // Disk values live in latest through serialization. Registered pointers
++            // are non-owning, just as in the normal option manager.
++            auto &entries=*latest.m_registeredOptionList;
++            entries=*latest.m_savedOptionList;
++            if (!mergeMachine(*m_registeredOptionList, entries, *s_machineValues, current))
++                return false;
++            Iff output(1024);
++            latest.save(output);
++            return output.write(tmp,true);
++        };
++        if (updateMachine(fileName, readLatest, writeMerged))
++            s_machineValues->swap(current);
++        return;
++    }
+ 	Iff iff (1024);
+ 	save (iff);
+@@ -262,4 +430,6 @@ void OptionManager::registerOption (bool & variable, char const * const section,
+ 
+ 	variable = findBool (section, name, variable, version);
++    if (s_machineOwner==this)
++        s_machineValues->push_back(machineValue(option));
+ }
+ 
+@@ -276,4 +446,6 @@ void OptionManager::registerOption (float & variable, char const * const section
+ 
+ 	variable = findFloat (section, name, variable, version);
++    if (s_machineOwner==this)
++        s_machineValues->push_back(machineValue(option));
+ }
+ 
+@@ -290,4 +462,6 @@ void OptionManager::registerOption (int & variable, char const * const section,
+ 
+ 	variable = findInt (section, name, variable, version);
++    if (s_machineOwner==this)
++        s_machineValues->push_back(machineValue(option));
+ }
+ 
+@@ -304,4 +478,6 @@ void OptionManager::registerOption (std::string & variable, char const * const s
+ 
+ 	variable = findStdString (section, name, variable, version);
++    if (s_machineOwner==this)
++        s_machineValues->push_back(machineValue(option));
+ }
+ 
+@@ -319,4 +495,6 @@ void OptionManager::registerOption (Unicode::String & variable, char const * con
+ 
+ 	variable = findUnicodeString (section, name, variable, version);
++    if (s_machineOwner==this)
++        s_machineValues->push_back(machineValue(option));
+ }
+ 
+diff --git a/src/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp b/src/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp
+index a0505b5c01b24616957118b75139d5be7ec40c7d..08f979c77326a58e02a447331a1cb5fe2a901122 100644
+--- a/src/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp
++++ b/src/game/client/library/swgClientUserInterface/src/shared/core/SwgCuiManager.cpp
+@@ -57,4 +57,5 @@
+ #include "sharedUtility/CallbackReceiver.h"
+ #include "sharedUtility/CurrentUserOptionManager.h"
++#include "sharedUtility/LocalMachineOptionManager.h"
+ #include "swgClientUserInterface/SwgCuiAvatarCreationHelper.h"
+ #include "swgClientUserInterface/SwgCuiCharacterSheet.h"
+@@ -320,4 +321,7 @@ namespace SwgCuiManagerNamespace
+ 						{
+ 							const std::string filename = std::string ("profiles/") + loginId + "/" + clusterName + "/" + playerId.getValueString () + ".opt";
++							// Missing profile keys must not inherit the previous pilot's camera.
++							CuiPreferences::setSpaceCameraElasticity(LocalMachineOptionManager::findFloat(
++								"ClientUserInterface", "spaceCameraElasticity", CuiPreferences::getSpaceCameraElasticityDefault()));
+ 							CurrentUserOptionManager::load (filename.c_str ());
+ 						}
+diff --git a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiGalacticCivilWar.cpp b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiGalacticCivilWar.cpp
+index f59268ad2375db0ba0cc7e89b9bc8180f5fa2396..0e34b883321ebaf1b8e5cb9e3cccfb9d3cd63b7f 100644
+--- a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiGalacticCivilWar.cpp
++++ b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiGalacticCivilWar.cpp
+@@ -299,9 +299,15 @@ m_regionImperialIconStyle(NULL)
+ 			std::string gcwButton = "gcw" + planet;
+ 
+-			UIButton * planetBtn = static_cast<UIButton *>(m_galaxyMap->GetChild(planetButton.c_str()));
+-			UIButton * gcwBtn = static_cast<UIButton *>(m_galaxyMap->GetChild(gcwButton.c_str()));
+-			
+-			NOT_NULL(planetBtn);
+-			NOT_NULL(gcwBtn);
++			// Travel scenes can have a width without a matching GCW map entry.
++			UIBaseObject * const planetWidget = m_galaxyMap->GetChild(planetButton.c_str());
++			UIBaseObject * const gcwWidget = m_galaxyMap->GetChild(gcwButton.c_str());
++			if (!planetWidget || !gcwWidget || !planetWidget->IsA(TUIButton) || !gcwWidget->IsA(TUIButton))
++			{
++				DEBUG_WARNING(true, ("SwgCuiGalacticCivilWar - Ignoring missing or invalid map controls for [%s]", planet.c_str()));
++				continue;
++			}
++
++			UIButton * const planetBtn = static_cast<UIButton *>(planetWidget);
++			UIButton * const gcwBtn = static_cast<UIButton *>(gcwWidget);
+ 
+ 			if( planet.find("kashyyyk")!= std::string::npos || planet.find("mustafar") != std::string::npos)
+diff --git a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOpt.cpp b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOpt.cpp
+index d4c576a239c9dc929b86124f91e936f866b335a6..df06e6fda14cbf08728a7f90db536b8da188dd8a 100644
+--- a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOpt.cpp
++++ b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOpt.cpp
+@@ -36,4 +36,6 @@
+ //======================================================================
+ 
++void sourceClientFinishAfkOptions(SwgCuiOptBase const *, bool);
++
+ namespace SwgCuiOptNamespace
+ {
+@@ -174,4 +176,5 @@ void SwgCuiOpt::gameOptionChanged()
+ void SwgCuiOpt::performActivate   ()
+ {
++	sourceClientFinishAfkOptions((*m_optionPages)[OT_afk], false);
+ 	for (BaseMap::iterator it = m_optionPages->begin (); it != m_optionPages->end (); ++it)
+ 	{
+@@ -220,4 +223,5 @@ bool SwgCuiOpt::close()
+ {
+ 	deactivate();
++	sourceClientFinishAfkOptions((*m_optionPages)[OT_afk], m_keepSettings);
+ 
+ 	if (m_keepSettings)
+diff --git a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptAfk.cpp b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptAfk.cpp
+index 875e4e0211cc5cb301e5bac0e04551f355208f48..84d3211f493d4b28c51fc88b1f00ca6201acab46 100644
+--- a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptAfk.cpp
++++ b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptAfk.cpp
+@@ -15,4 +15,105 @@
+ #include "UIPage.h"
+ #include "UIText.h"
++#include "clientGame/Game.h"
++#include "sharedFoundation/NetworkId.h"
++
++namespace
++{
++    // The Options mediator owns these widgets across tab changes. Never save
++    // a staged value against a different pilot or overwrite a newer /afk edit.
++    struct AfkDraft
++    {
++        SwgCuiOptBase const *page;
++        UICheckbox *enabled;
++        UIComboBox *minutes;
++        UIText *response;
++        bool wasEnabled;
++        int wasMinutes;
++        Unicode::String wasResponse;
++        std::string login, cluster;
++        NetworkId pilot;
++        bool valid;
++
++        AfkDraft(SwgCuiOptBase const *owner, UICheckbox *check, UIComboBox *combo, UIText *text)
++            : page(owner), enabled(check), minutes(combo), response(text),
++              wasEnabled(false), wasMinutes(0), valid(false)
++        {
++            Unicode::String name;
++            valid=Game::getPlayerPath(login,cluster,name,pilot);
++        }
++
++        bool samePilot() const
++        {
++            Unicode::String name;
++            std::string who, where;
++            NetworkId id;
++            return valid && Game::getPlayerPath(who,where,name,id) &&
++                   login==who && cluster==where && pilot==id;
++        }
++
++        void showMinutes(int value)
++        {
++            for (int i=0; i<minutes->GetItemCount(); ++i)
++            {
++                std::string item;
++                if (minutes->GetIndexName(i,item) && atoi(item.c_str())==value)
++                {
++                    minutes->SetSelectedIndex(i);
++                    break;
++                }
++            }
++        }
++
++        void refresh(bool opening)
++        {
++            bool const on=AwayFromKeyBoardManager::isAutoAwayFromKeyBoardEnabled();
++            int const delay=AwayFromKeyBoardManager::getAutomaticAwayFromKeyBoardMinutes();
++            auto const &message=AwayFromKeyBoardManager::getAutomaticResponseMessage();
++            if (opening || wasEnabled!=on)
++                enabled->SetChecked(on);
++            minutes->SetEnabled(enabled->IsChecked());
++            if (opening || wasMinutes!=delay)
++                showMinutes(delay);
++            if (opening || wasResponse!=message)
++                response->SetLocalText(message);
++            wasEnabled=on;
++            wasMinutes=delay;
++            wasResponse=message;
++        }
++
++        void accept()
++        {
++            if (wasEnabled==AwayFromKeyBoardManager::isAutoAwayFromKeyBoardEnabled() &&
++                enabled->IsChecked()!=wasEnabled)
++                AwayFromKeyBoardManager::setAutoAwayFromKeyBoardEnabled(enabled->IsChecked());
++            std::string item;
++            int const idx=minutes->GetSelectedIndex();
++            if (wasMinutes==AwayFromKeyBoardManager::getAutomaticAwayFromKeyBoardMinutes() &&
++                idx>=0 && minutes->GetIndexName(idx,item) && atoi(item.c_str())!=wasMinutes)
++                AwayFromKeyBoardManager::setAutomaticAwayFromKeyBoardMinutes(atoi(item.c_str()));
++            auto const &message=response->GetLocalText();
++            if (wasResponse==AwayFromKeyBoardManager::getAutomaticResponseMessage() && message!=wasResponse)
++            {
++                if (message==AwayFromKeyBoardManager::getAutomaticResponseMessageDefault())
++                    AwayFromKeyBoardManager::setAutomaticResponseMessage(Unicode::emptyString);
++                else
++                    AwayFromKeyBoardManager::setAutomaticResponseMessage(Unicode::getTrim(message));
++            }
++        }
++    };
++
++    AfkDraft *s_afkDraft=nullptr;
++}
++
++void sourceClientFinishAfkOptions(SwgCuiOptBase const *page, bool accept)
++{
++    if (!s_afkDraft || s_afkDraft->page!=page)
++        return;
++    if (accept && s_afkDraft->samePilot())
++        s_afkDraft->accept();
++    delete s_afkDraft;
++    s_afkDraft=nullptr;
++}
++
+ 
+ //======================================================================
+@@ -47,4 +148,5 @@ SwgCuiOptAfk::SwgCuiOptAfk (UIPage & page)
+ SwgCuiOptAfk::~SwgCuiOptAfk ()
+ {
++	sourceClientFinishAfkOptions(this, false);
+ 	m_textAwayFromKeyBoardAutomaticResponse = NULL;
+ 	m_checkBoxAutoAwayFromKeyboardEnabled = NULL;
+@@ -63,22 +165,15 @@ void SwgCuiOptAfk::performActivate ()
+ void SwgCuiOptAfk::queryWidgetValues()
+ {
+-	SwgCuiOptBase::queryWidgetValues();
+-
+-	m_textAwayFromKeyBoardAutomaticResponse->SetLocalText(AwayFromKeyBoardManager::getAutomaticResponseMessage());
+-	m_checkBoxAutoAwayFromKeyboardEnabled->SetChecked(AwayFromKeyBoardManager::isAutoAwayFromKeyBoardEnabled());
+-
+-	for (int i = 0; i < m_comboAwayFromKeyBoard->GetItemCount(); ++i)
+-	{
+-		std::string name;
+-
+-		if (m_comboAwayFromKeyBoard->GetIndexName(i, name))
+-		{
+-			if (atoi(name.c_str()) == AwayFromKeyBoardManager::getAutomaticAwayFromKeyBoardMinutes())
+-			{
+-				m_comboAwayFromKeyBoard->SetSelectedIndex(i);
+-				break;
+-			}
+-		}
+-	}
++    SwgCuiOptBase::queryWidgetValues();
++    if (!isActive())
++        return;
++    bool const opening=!s_afkDraft || s_afkDraft->page!=this || !s_afkDraft->samePilot();
++    if (opening)
++    {
++        delete s_afkDraft;
++        s_afkDraft=new AfkDraft(this,m_checkBoxAutoAwayFromKeyboardEnabled,
++            m_comboAwayFromKeyBoard,m_textAwayFromKeyBoardAutomaticResponse);
++    }
++    s_afkDraft->refresh(opening);
+ }
+ 
+@@ -88,20 +183,4 @@ void SwgCuiOptAfk::performDeactivate ()
+ {
+ 	SwgCuiOptBase::performDeactivate ();
+-
+-	AwayFromKeyBoardManager::setAutoAwayFromKeyBoardEnabled(m_checkBoxAutoAwayFromKeyboardEnabled->IsChecked());
+-	Unicode::String const & defaultMessage = AwayFromKeyBoardManager::getAutomaticResponseMessageDefault();
+-	Unicode::String const & currentMessage = m_textAwayFromKeyBoardAutomaticResponse->GetLocalText();
+-	if (defaultMessage != currentMessage)	
+-		AwayFromKeyBoardManager::setAutomaticResponseMessage(Unicode::getTrim(currentMessage));
+-	else
+-		AwayFromKeyBoardManager::setAutomaticResponseMessage(Unicode::emptyString);
+-	
+-	std::string selectedIndexText;
+-
+-	if ((m_comboAwayFromKeyBoard->GetSelectedIndex() >= 0) &&
+-	     m_comboAwayFromKeyBoard->GetIndexName(m_comboAwayFromKeyBoard->GetSelectedIndex(), selectedIndexText))
+-	{
+-		AwayFromKeyBoardManager::setAutomaticAwayFromKeyBoardMinutes(atoi(selectedIndexText.c_str()));
+-	}
+ }
+ 
+@@ -110,14 +189,13 @@ void SwgCuiOptAfk::performDeactivate ()
+ void SwgCuiOptAfk::resetDefaults(bool confirmed)
+ {
+-	SwgCuiOptBase::resetDefaults(confirmed);
+-
+-	if (confirmed)
+-	{
+-		AwayFromKeyBoardManager::setAutoAwayFromKeyBoardEnabled(AwayFromKeyBoardManager::isAutoAwayFromKeyBoardEnabledDefault());
+-		AwayFromKeyBoardManager::setAutomaticAwayFromKeyBoardMinutes(AwayFromKeyBoardManager::getAutomaticAwayFromKeyBoardMinutesDefault());
+-		AwayFromKeyBoardManager::setAutomaticResponseMessage(Unicode::emptyString);
+-
+-		queryWidgetValues();
+-	}
++    SwgCuiOptBase::resetDefaults(confirmed);
++    if (confirmed && s_afkDraft && s_afkDraft->page==this && s_afkDraft->samePilot())
++    {
++        bool const on=AwayFromKeyBoardManager::isAutoAwayFromKeyBoardEnabledDefault();
++        m_checkBoxAutoAwayFromKeyboardEnabled->SetChecked(on);
++        m_comboAwayFromKeyBoard->SetEnabled(on);
++        s_afkDraft->showMinutes(AwayFromKeyBoardManager::getAutomaticAwayFromKeyBoardMinutesDefault());
++        m_textAwayFromKeyBoardAutomaticResponse->SetLocalText(AwayFromKeyBoardManager::getAutomaticResponseMessageDefault());
++    }
+ }
+ 
+diff --git a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptControls.cpp b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptControls.cpp
+index f73acabf3718df78e52b48a60719b15702246486..01b57e864ca8dd1bee0b4de1a983ffa88b44388c 100644
+--- a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptControls.cpp
++++ b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptControls.cpp
+@@ -62,4 +62,6 @@ namespace SwgCuiOptControlsNamespace
+ 	void setPovHatModePan(bool b) { if (b) CuiPreferences::setPovHatMode(CuiPreferences::PHM_pan); }
+ 
++	float getCockpitCameraZoomMultiplierDefault() { return 1.5f; }
++
+ 	float getJoystickDeadZoneDefault()
+ 	{
+@@ -179,5 +181,5 @@ m_reaquireJoysticks ( NULL )
+ 	//-- recenter cockpit camera on ship movement
+ 	getCodeDataObject (TUICheckbox, checkbox, "checkCockpitCameraRecenter");
+-	registerCheckbox (*checkbox, CuiPreferences::setCockpitCameraRecenterOnShipMovement, CuiPreferences::getCockpitCameraRecenterOnShipMovement, SwgCuiOptBase::getTrue);
++	registerCheckbox (*checkbox, CuiPreferences::setCockpitCameraRecenterOnShipMovement, CuiPreferences::getCockpitCameraRecenterOnShipMovement, SwgCuiOptBase::getFalse);
+ 
+ 	//-- cockpit camera snap speed
+@@ -187,9 +189,9 @@ m_reaquireJoysticks ( NULL )
+ 	//-- cockpit camera y offset
+ 	getCodeDataObject (TUISliderbar, slider, "sliderCockpitCameraYOffset");
+-	registerSlider (*slider, CuiPreferences::setCockpitCameraYOffset, CuiPreferences::getCockpitCameraYOffset, SwgCuiOptBase::getOne, -10.0f, 10.0f);
++	registerSlider (*slider, CuiPreferences::setCockpitCameraYOffset, CuiPreferences::getCockpitCameraYOffset, SwgCuiOptBase::getZero, -10.0f, 10.0f);
+ 
+ 	//-- cockpit camera zoom multiplier
+ 	getCodeDataObject (TUISliderbar, slider, "sliderCockpitCameraZoomMultiplier");
+-	registerSlider (*slider, CuiPreferences::setCockpitCameraZoomMultiplier, CuiPreferences::getCockpitCameraZoomMultiplier, SwgCuiOptBase::getOne, 1.0f, 3.0f);
++	registerSlider (*slider, CuiPreferences::setCockpitCameraZoomMultiplier, CuiPreferences::getCockpitCameraZoomMultiplier, getCockpitCameraZoomMultiplierDefault, 1.0f, 3.0f);
+ 
+ 	//-- Client head tracking
+diff --git a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptGraphics.cpp b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptGraphics.cpp
+index 8d8b2f778f24f5c10d8c1266bc645c37d528c793..6d085a61643abb146cdd317368df28bba8838aac 100644
+--- a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptGraphics.cpp
++++ b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptGraphics.cpp
+@@ -200,5 +200,5 @@ namespace SwgCuiOptGraphicsNamespace
+ 		{
+ 		case SS_interfaceSize:    return 0;
+-		case SS_graphicsBackend:  return 0;
++		case SS_graphicsBackend:  return 3;
+ 		case SS_weather:          return 1;
+ 		case SS_distantFlora:     return stepsOf (ClientProceduralTerrainAppearance::getDistantFloraDistanceDefault (), ClientProceduralTerrainAppearance::getDistantFloraDistanceStep ());
+diff --git a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptMisc.cpp b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptMisc.cpp
+index 3086f56d6564e717807fb535648bfa91f9907f82..8d0a79e5cce34efde8c59c89ccb1e5067e3a6859 100644
+--- a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptMisc.cpp
++++ b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptMisc.cpp
+@@ -59,5 +59,5 @@ namespace SwgCuiOptMiscNamespace
+ 	int  getDefaultCurrencyFormat(const SwgCuiOptBase &, const UIComboBox &) 
+ 	{
+-		return CuiPreferences::getCurrencyFormat();
++		return CuiPreferences::CF_none;
+ 	}
+ }
+diff --git a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptUi.cpp b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptUi.cpp
+index 92e89917e89d170694bd1c869c3a240d977a670a..ba47360a13cbff25415dff1b5cf5b0911ad7c4ec 100644
+--- a/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptUi.cpp
++++ b/src/game/client/library/swgClientUserInterface/src/shared/page/SwgCuiOptUi.cpp
+@@ -15,4 +15,5 @@
+ #include "UIComboBox.h"
+ #include "clientDirectInput/DirectInput.h"
++#include "clientDirectInput/ConfigClientDirectInput.h"
+ #include "clientUserInterface/ConfigClientUserInterface.h"
+ #include "clientUserInterface/CuiIconManager.h"
+@@ -103,5 +104,5 @@ namespace SwgCuiOptUiNamespace
+ 	int  getDefaultSecondaryTargetMode(const SwgCuiOptBase &, const UIComboBox &) 
+ 	{
+-		return CuiPreferences::getSecondaryTargetMode();
++		return CuiPreferences::STM_none;
+ 	}
+ }
+@@ -217,6 +218,7 @@ m_callbackReceiverExpMonitor (0)
+ 	registerCheckbox (*checkbox, CuiPreferences::setUseDoubleToolbar, CuiPreferences::getUseDoubleToolbar, SwgCuiOptBase::getFalse);
+ 
+-	getCodeDataObject(TUICheckbox, checkbox, "checkShowToolbarCommandCooldownTimer");
+-	registerCheckbox(*checkbox, CuiPreferences::setShowToolbarCooldownTimer, CuiPreferences::getShowToolbarCooldownTimer, SwgCuiOptBase::getFalse);
++	// Older UI layouts may omit this control. Only bind a successful lookup.
++	if (getCodeDataObject(TUICheckbox, checkbox, "checkShowToolbarCommandCooldownTimer", true))
++		registerCheckbox(*checkbox, CuiPreferences::setShowToolbarCooldownTimer, CuiPreferences::getShowToolbarCooldownTimer, SwgCuiOptBase::getFalse);
+ 	
+ 	getCodeDataObject (TUICheckbox, checkbox, "checkLocationDisplay");
+@@ -239,8 +241,8 @@ m_callbackReceiverExpMonitor (0)
+ 
+ 	getCodeDataObject (TUICheckbox, checkbox, "checkWinKeyWindowed");
+-	registerCheckbox (*checkbox, DirectInput::setWindowedWindowsKeyEnabled, DirectInput::getWindowedWindowsKeyEnabled, getFalse);
++	registerCheckbox (*checkbox, DirectInput::setWindowedWindowsKeyEnabled, DirectInput::getWindowedWindowsKeyEnabled, ConfigClientDirectInput::getWindowsKeyEnabledWhenWindowed);
+ 
+ 	getCodeDataObject (TUICheckbox, checkbox, "checkWinKeyFullscreen");
+-	registerCheckbox (*checkbox, DirectInput::setFullscreenWindowsKeyEnabled, DirectInput::getFullscreenWindowsKeyEnabled, SwgCuiOptBase::getFalse);
++	registerCheckbox (*checkbox, DirectInput::setFullscreenWindowsKeyEnabled, DirectInput::getFullscreenWindowsKeyEnabled, ConfigClientDirectInput::getWindowsKeyEnabledWhenFullscreen);
+ 
+ 	getCodeDataObject (TUICheckbox, checkbox, "checkShowNotifications");
+@@ -289,5 +291,5 @@ m_callbackReceiverExpMonitor (0)
+ 
+ 	getCodeDataObject (TUICheckbox, checkbox, "checkShowInterestingAppearance");
+-	registerCheckbox (*checkbox, CuiPreferences::setShowInterestingAppearance, CuiPreferences::getShowInterestingAppearance, CuiPreferences::getShowInterestingAppearance);
++	registerCheckbox (*checkbox, CuiPreferences::setShowInterestingAppearance, CuiPreferences::getShowInterestingAppearance, SwgCuiOptBase::getTrue);
+ 
+ 	getCodeDataObject(TUICheckbox, checkbox, "entangle_resistance");
+diff --git a/src/engine/client/application/Direct3d9/src/win32/Direct3d9.cpp b/src/engine/client/application/Direct3d9/src/win32/Direct3d9.cpp
+index 3d4b64a134e003d482b585a29f849f4a1f44dbbb..75ac023c53a490492661a29f35f6d7af81a8fea3 100644
+--- a/src/engine/client/application/Direct3d9/src/win32/Direct3d9.cpp
++++ b/src/engine/client/application/Direct3d9/src/win32/Direct3d9.cpp
+@@ -1134,4 +1134,20 @@ namespace Direct3d9BackendNamespace
+ 			return 0;
+ 		}
++		// D3D9On12 can report success while displaying a corrupted frame and HUD
++		// on the RX 7600 XT. Check the selected render adapter, including during
++		// automatic recovery. Leave native DX12 and the saved selection alone.
++		if (backend == 2)
++		{
++			int const configured = ConfigDirect3d9::getAdapter();
++			UINT const adapter = configured < 0 ? D3DADAPTER_DEFAULT : static_cast<UINT>(configured);
++			D3DADAPTER_IDENTIFIER9 info = {};
++			if (SUCCEEDED(direct3d->GetAdapterIdentifier(adapter, 0, &info)) &&
++				info.VendorId == 0x1002 && info.DeviceId == 0x7480 && strstr(info.Description, "7600 XT"))
++			{
++				direct3d->Release();
++				_snprintf_s(why, whySize, _TRUNCATE, "RX 7600 XT display corruption in compatibility mode; trying the next renderer");
++				return 0;
++			}
++		}
+ 		return direct3d;
+ 	}
+@@ -2922,4 +2938,10 @@ static void x64FlushFrames()
+ bool Direct3d9Namespace::present(bool windowed, HWND window, int width, int height)
+ {
++	// WM_DESTROY can leave one last frame queued after the target window is gone.
++	// DXVK cannot recreate a swap chain for a destroyed HWND.
++	HWND const targetWindow = windowed && window ? window : ms_window;
++	if (targetWindow && !::IsWindow(targetWindow))
++		return false;
++
+ 	if (ms_displayModeChanged)
+ 	{
+@@ -2955,4 +2977,9 @@ bool Direct3d9Namespace::present(bool windowed, HWND window, int width, int heig
+ 	}
+ 
++	// Present can dispatch window messages. Only skip recovery for a vanished
++	// target. Device errors on a live window still follow the normal path.
++	if (FAILED(hresult) && targetWindow && !::IsWindow(targetWindow))
++		return false;
++
+ 	// check if the device was lost for any reason
+ 	if (hresult == D3DERR_DEVICELOST || hresult == D3DERR_DRIVERINTERNALERROR)
